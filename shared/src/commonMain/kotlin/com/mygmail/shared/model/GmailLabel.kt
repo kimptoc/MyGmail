@@ -6,21 +6,24 @@ import kotlinx.serialization.Serializable
 data class GmailLabel(
     val id: String,
     val name: String,
-    val type: LabelType = LabelType.USER
+    val type: LabelType = LabelType.USER,
+    val backgroundColor: String? = null,  // Hex format: #RRGGBB
+    val textColor: String? = null          // Hex format: #RRGGBB
 ) {
     companion object {
-        // Common system labels
-        val INBOX = GmailLabel("INBOX", "Inbox", LabelType.SYSTEM)
-        val SENT = GmailLabel("SENT", "Sent", LabelType.SYSTEM)
-        val DRAFTS = GmailLabel("DRAFT", "Drafts", LabelType.SYSTEM)
-        val TRASH = GmailLabel("TRASH", "Trash", LabelType.SYSTEM)
-        val SPAM = GmailLabel("SPAM", "Spam", LabelType.SYSTEM)
-        val STARRED = GmailLabel("STARRED", "Starred", LabelType.SYSTEM)
-        val IMPORTANT = GmailLabel("IMPORTANT", "Important", LabelType.SYSTEM)
-        val UNREAD = GmailLabel("UNREAD", "Unread", LabelType.SYSTEM)
+        // Add default colors for system labels.
+        // Note: This is a fallback. The API should be the source of truth for colors.
+        val INBOX = GmailLabel("INBOX", "Inbox", LabelType.SYSTEM, "#E8F0FE", "#1A73E8")
+        val SENT = GmailLabel("SENT", "Sent", LabelType.SYSTEM, "#E8F5E9", "#1E8E3E")
+        val DRAFT = GmailLabel("DRAFT", "Drafts", LabelType.SYSTEM, "#FFF4E5", "#E37400")
+        val TRASH = GmailLabel("TRASH", "Trash", LabelType.SYSTEM, "#FBE8E6", "#C5221F")
+        val SPAM = GmailLabel("SPAM", "Spam", LabelType.SYSTEM, "#FCE8F6", "#DB1C7A")
+        val STARRED = GmailLabel("STARRED", "Starred", LabelType.SYSTEM, "#FEEFC3", "#F9AB00")
+        val IMPORTANT = GmailLabel("IMPORTANT", "Important", LabelType.SYSTEM, "#FAD2CF", "#A50E0E")
+        val UNREAD = GmailLabel("UNREAD", "Unread", LabelType.SYSTEM, null, null) // No specific colors for UNREAD
 
         fun getSystemLabels() = listOf(
-            INBOX, SENT, DRAFTS, STARRED, IMPORTANT, TRASH, SPAM
+            INBOX, SENT, DRAFT, STARRED, IMPORTANT, TRASH, SPAM
         )
     }
 }

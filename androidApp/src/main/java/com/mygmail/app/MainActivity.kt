@@ -13,6 +13,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.mygmail.app.ui.EmailDetailScreen
 import com.mygmail.app.ui.InboxScreen
 import com.mygmail.app.ui.LoginScreen
 import com.mygmail.shared.model.AuthState
@@ -65,10 +69,7 @@ fun MyGmailApp(
     )
 
     val authState by viewModel.authState.collectAsState()
-    val emailListState by viewModel.emailListState.collectAsState()
-    val labelsState by viewModel.labelsState.collectAsState()
-    val currentLabel by viewModel.currentLabel.collectAsState()
-    val recentLabelIds by viewModel.recentLabelIds.collectAsState()
+    val navController = rememberNavController()
 
     when (authState) {
         is AuthState.Unauthenticated -> {
@@ -85,11 +86,11 @@ fun MyGmailApp(
 
         is AuthState.Loading -> {
             // Show loading screen
-            androidx.compose.foundation.layout.Box(
-                modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                contentAlignment = androidx.compose.ui.Alignment.Center
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
             ) {
-                androidx.compose.material3.CircularProgressIndicator()
+                CircularProgressIndicator()
             }
         }
 
@@ -101,27 +102,66 @@ fun MyGmailApp(
                 viewModel.loadEmails()
             }
 
-            InboxScreen(
-                emailListState = emailListState,
-                labelsState = labelsState,
-                currentLabel = currentLabel,
-                recentLabelIds = recentLabelIds,
-                userEmail = userEmail,
-                onRefresh = { viewModel.loadEmails() },
-                onSignOut = { viewModel.signOut() },
-                onLabelSelected = { label -> viewModel.selectLabel(label) }
-            )
+            NavHost(
+                navController = navController,
+                startDestination = "inbox"
+            ) {
+                composable("inbox") {
+                    val emailListState by viewModel.emailListState.collectAsState()
+                    val labelsState by viewModel.labelsState.collectAsState()
+                    val currentLabel by viewModel.currentLabel.collectAsState()
+                    val recentLabelIds by viewModel.recentLabelIds.collectAsState()
+                    val selectedEmailIds by viewModel.selectedEmailIds.collectAsState()
+
+                    InboxScreen(
+                        emailListState = emailListState,
+                        labelsState = labelsState,
+                        currentLabel = currentLabel,
+                        recentLabelIds = recentLabelIds,
+                        userEmail = userEmail,
+                        selectedEmailIds = selectedEmailIds,
+                        onRefresh = { viewModel.loadEmails() },
+                        onSignOut = { viewModel.signOut() },
+                        onLabelSelected = { label -> viewModel.selectLabel(label) },
+                        onEmailClick = { emailId ->
+                            if (selectedEmailIds.isNotEmpty()) {
+                                viewModel.toggleEmailSelection(emailId)
+                            } else {
+                                viewModel.loadEmailDetail(emailId)
+                                navController.navigate("detail/$emailId")
+                            }
+                        },
+                        onLoadMore = { viewModel.loadMoreEmails() },
+                        onToggleEmailSelection = { emailId -> viewModel.toggleEmailSelection(emailId) },
+                        onSelectAllEmails = { viewModel.selectAllEmails() },
+                        onClearEmailSelections = { viewModel.clearEmailSelections() },
+                        onRemoveLabelFromSelectedEmails = { viewModel.removeLabelFromSelectedEmails() }
+                    )
+                }
+
+                composable("detail/{emailId}") { backStackEntry ->
+                    val emailDetailState by viewModel.emailDetailState.collectAsState()
+                    val labelsState by viewModel.labelsState.collectAsState()
+
+                    EmailDetailScreen(
+                        emailDetailState = emailDetailState,
+                        labelsState = labelsState,
+                        onBack = {
+                            viewModel.clearEmailDetail()
+                            navController.popBackStack()
+                        }
+                    )
+                }
+            }
         }
 
         is AuthState.Error -> {
             // Show error screen
-            androidx.compose.foundation.layout.Box(
-                modifier = androidx.compose.ui.Modifier.fillMaxSize(),
-                contentAlignment = androidx.compose.ui.Alignment.Center
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
             ) {
-                androidx.compose.material3.Text(
-                    text = (authState as AuthState.Error).message
-                )
+                Text(text = (authState as AuthState.Error).message)
             }
         }
     }

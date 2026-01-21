@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mygmail.shared.manager.RecentLabelsManager
 import com.mygmail.shared.model.AuthState
 import com.mygmail.shared.model.Email
+import com.mygmail.shared.model.EmailDetail
 import com.mygmail.shared.model.GmailLabel
 import com.mygmail.shared.repository.AndroidAuthRepository
 import com.mygmail.shared.repository.AndroidGmailRepository
@@ -17,7 +18,11 @@ import kotlinx.coroutines.launch
 
 sealed class EmailListState {
     object Loading : EmailListState()
-    data class Success(val emails: List<Email>) : EmailListState()
+    data class Success(
+        val emails: List<Email>,
+        val nextPageToken: String? = null,
+        val isLoadingMore: Boolean = false
+    ) : EmailListState()
     data class Error(val message: String) : EmailListState()
 }
 
@@ -25,6 +30,13 @@ sealed class LabelsState {
     object Loading : LabelsState()
     data class Success(val labels: List<GmailLabel>) : LabelsState()
     data class Error(val message: String) : LabelsState()
+}
+
+sealed class EmailDetailState {
+    object Idle : EmailDetailState()
+    object Loading : EmailDetailState()
+    data class Success(val emailDetail: EmailDetail) : EmailDetailState()
+    data class Error(val message: String) : EmailDetailState()
 }
 
 class EmailViewModel(
@@ -44,6 +56,9 @@ class EmailViewModel(
     private val _currentLabel = MutableStateFlow(GmailLabel.INBOX)
     val currentLabel: StateFlow<GmailLabel> = _currentLabel.asStateFlow()
 
+    private val _emailDetailState = MutableStateFlow<EmailDetailState>(EmailDetailState.Idle)
+    val emailDetailState: StateFlow<EmailDetailState> = _emailDetailState.asStateFlow()
+
     // Expose recent label IDs from the manager
     val recentLabelIds: StateFlow<List<String>> = recentLabelsManager.recentLabelIds
         .stateIn(
@@ -51,6 +66,51 @@ class EmailViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    private val _selectedEmailIds = MutableStateFlow<Set<String>>(emptySet())
+    val selectedEmailIds: StateFlow<Set<String>> = _selectedEmailIds.asStateFlow()
+
+    fun toggleEmailSelection(emailId: String) {
+        val currentSelection = _selectedEmailIds.value.toMutableSet()
+        if (currentSelection.contains(emailId)) {
+            currentSelection.remove(emailId)
+        } else {
+            currentSelection.add(emailId)
+        }
+        _selectedEmailIds.value = currentSelection
+    }
+
+    fun selectAllEmails() {
+        val currentState = _emailListState.value
+        if (currentState is EmailListState.Success) {
+            _selectedEmailIds.value = currentState.emails.map { it.id }.toSet()
+        }
+    }
+
+    fun clearEmailSelections() {
+        _selectedEmailIds.value = emptySet()
+    }
+
+    fun removeLabelFromSelectedEmails() {
+        val currentLabelId = _currentLabel.value.id
+        val selectedIds = _selectedEmailIds.value.toList()
+
+        if (selectedIds.isEmpty()) return
+
+        viewModelScope.launch {
+            val result = gmailRepository.removeLabelFromEmails(selectedIds, currentLabelId)
+            result.fold(
+                onSuccess = {
+                    // Refresh the email list
+                    loadEmailsForCurrentLabel()
+                },
+                onFailure = { error ->
+                    // Optionally, you can expose this error to the UI
+                    // For now, we'll just log it or handle it silently
+                }
+            )
+        }
+    }
 
     fun loadLabels() {
         viewModelScope.launch {
@@ -73,6 +133,7 @@ class EmailViewModel(
 
     fun selectLabel(label: GmailLabel) {
         _currentLabel.value = label
+        _selectedEmailIds.value = emptySet()
         loadEmailsForCurrentLabel()
 
         // Track this label in recent labels
@@ -87,13 +148,17 @@ class EmailViewModel(
 
     private fun loadEmailsForCurrentLabel() {
         viewModelScope.launch {
+            _selectedEmailIds.value = emptySet()
             _emailListState.value = EmailListState.Loading
 
             val result = gmailRepository.getEmailsByLabel(_currentLabel.value.id)
 
             result.fold(
-                onSuccess = { emails ->
-                    _emailListState.value = EmailListState.Success(emails)
+                onSuccess = { emailsResult ->
+                    _emailListState.value = EmailListState.Success(
+                        emails = emailsResult.emails,
+                        nextPageToken = emailsResult.nextPageToken
+                    )
                 },
                 onFailure = { error ->
                     _emailListState.value = EmailListState.Error(
@@ -102,6 +167,79 @@ class EmailViewModel(
                 }
             )
         }
+    }
+
+    // New function to load more emails
+    fun loadMoreEmails() {
+        val currentState = _emailListState.value
+        if (currentState !is EmailListState.Success || currentState.nextPageToken == null) {
+            return
+        }
+
+        viewModelScope.launch {
+            // Set loading more state
+            _emailListState.value = currentState.copy(isLoadingMore = true)
+
+            val result = gmailRepository.getEmailsByLabel(
+                labelId = _currentLabel.value.id,
+                pageToken = currentState.nextPageToken
+            )
+
+            result.fold(
+                onSuccess = { emailsResult ->
+                    _emailListState.value = EmailListState.Success(
+                        emails = currentState.emails + emailsResult.emails,
+                        nextPageToken = emailsResult.nextPageToken,
+                        isLoadingMore = false
+                    )
+                },
+                onFailure = { error ->
+                    // Keep existing emails, just stop loading
+                    _emailListState.value = currentState.copy(isLoadingMore = false)
+                }
+            )
+        }
+    }
+
+    fun loadEmailDetail(emailId: String) {
+        viewModelScope.launch {
+            // First, mark the email as read
+            val markAsReadResult = gmailRepository.markAsRead(emailId)
+            if (markAsReadResult.isSuccess) {
+                // Update the local list to reflect the change immediately
+                val currentListState = _emailListState.value
+                if (currentListState is EmailListState.Success) {
+                    val updatedEmails = currentListState.emails.map {
+                        if (it.id == emailId) {
+                            it.copy(isUnread = false)
+                        } else {
+                            it
+                        }
+                    }
+                    _emailListState.value = currentListState.copy(emails = updatedEmails)
+                }
+            }
+
+            // Then, load the full detail
+            _emailDetailState.value = EmailDetailState.Loading
+
+            val result = gmailRepository.getEmailDetail(emailId)
+
+            result.fold(
+                onSuccess = { emailDetail ->
+                    _emailDetailState.value = EmailDetailState.Success(emailDetail)
+                },
+                onFailure = { error ->
+                    _emailDetailState.value = EmailDetailState.Error(
+                        error.message ?: "Failed to load email"
+                    )
+                }
+            )
+        }
+    }
+
+    fun clearEmailDetail() {
+        _emailDetailState.value = EmailDetailState.Idle
     }
 
     fun signOut() {

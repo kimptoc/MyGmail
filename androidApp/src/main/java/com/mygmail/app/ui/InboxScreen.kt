@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -23,6 +24,9 @@ import com.mygmail.app.R
 import com.mygmail.shared.model.Email
 import com.mygmail.shared.model.GmailLabel
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.LabelOff
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,12 +36,20 @@ fun InboxScreen(
     currentLabel: GmailLabel,
     recentLabelIds: List<String>,
     userEmail: String,
+    selectedEmailIds: Set<String>,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
-    onLabelSelected: (GmailLabel) -> Unit
+    onLabelSelected: (GmailLabel) -> Unit,
+    onEmailClick: (String) -> Unit,
+    onLoadMore: () -> Unit,
+    onToggleEmailSelection: (String) -> Unit,
+    onSelectAllEmails: () -> Unit,
+    onClearEmailSelections: () -> Unit,
+    onRemoveLabelFromSelectedEmails: () -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val isSelectionMode = selectedEmailIds.isNotEmpty()
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -66,29 +78,38 @@ fun InboxScreen(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(currentLabel.name) },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            scope.launch {
-                                drawerState.open()
+                if (isSelectionMode) {
+                    SelectionTopAppBar(
+                        selectedCount = selectedEmailIds.size,
+                        onClearSelections = onClearEmailSelections,
+                        onSelectAll = onSelectAllEmails,
+                        onRemoveLabel = onRemoveLabelFromSelectedEmails
+                    )
+                } else {
+                    TopAppBar(
+                        title = { Text(currentLabel.name) },
+                        navigationIcon = {
+                            IconButton(onClick = {
+                                scope.launch {
+                                    drawerState.open()
+                                }
+                            }) {
+                                Icon(
+                                    imageVector = Icons.Default.Menu,
+                                    contentDescription = "Menu"
+                                )
                             }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Menu,
-                                contentDescription = "Menu"
-                            )
+                        },
+                        actions = {
+                            IconButton(onClick = onRefresh) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Refresh"
+                                )
+                            }
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = onRefresh) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh"
-                            )
-                        }
-                    }
-                )
+                    )
+                }
             }
         ) { paddingValues ->
             when (emailListState) {
@@ -99,9 +120,18 @@ fun InboxScreen(
                     if (emailListState.emails.isEmpty()) {
                         EmptyView(modifier = Modifier.padding(paddingValues))
                     } else {
+                        val allLabels = (labelsState as? LabelsState.Success)?.labels ?: emptyList()
                         EmailList(
                             emails = emailListState.emails,
-                            modifier = Modifier.padding(paddingValues)
+                            nextPageToken = emailListState.nextPageToken,
+                            isLoadingMore = emailListState.isLoadingMore,
+                            onLoadMore = onLoadMore,
+                            onEmailClick = onEmailClick,
+                            allLabels = allLabels,
+                            modifier = Modifier.padding(paddingValues),
+                            currentLabel = currentLabel,
+                            selectedEmailIds = selectedEmailIds,
+                            onToggleEmailSelection = onToggleEmailSelection
                         )
                     }
                 }
@@ -116,6 +146,42 @@ fun InboxScreen(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopAppBar(
+    selectedCount: Int,
+    onClearSelections: () -> Unit,
+    onSelectAll: () -> Unit,
+    onRemoveLabel: () -> Unit
+) {
+    TopAppBar(
+        title = { Text("$selectedCount selected") },
+        navigationIcon = {
+            IconButton(onClick = onClearSelections) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Clear selection"
+                )
+            }
+        },
+        actions = {
+            IconButton(onClick = onSelectAll) {
+                Icon(
+                    imageVector = Icons.Default.SelectAll,
+                    contentDescription = "Select All"
+                )
+            }
+            IconButton(onClick = onRemoveLabel) {
+                Icon(
+                    imageVector = Icons.Default.LabelOff,
+                    contentDescription = "Remove Label"
+                )
+            }
+        }
+    )
+}
+
 
 @Composable
 private fun NavigationDrawerContent(
@@ -335,41 +401,112 @@ private fun ErrorView(
 @Composable
 private fun EmailList(
     emails: List<Email>,
-    modifier: Modifier = Modifier
+    nextPageToken: String?,
+    isLoadingMore: Boolean,
+    onLoadMore: () -> Unit,
+    onEmailClick: (String) -> Unit,
+    allLabels: List<GmailLabel>,
+    modifier: Modifier = Modifier,
+    currentLabel: GmailLabel,
+    selectedEmailIds: Set<String>,
+    onToggleEmailSelection: (String) -> Unit
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(vertical = 8.dp)
     ) {
         items(emails) { email ->
-            EmailItem(email = email)
+            val isSelected = selectedEmailIds.contains(email.id)
+            EmailItem(
+                email = email,
+                allLabels = allLabels,
+                onClick = {
+                    if (selectedEmailIds.isNotEmpty()) {
+                        onToggleEmailSelection(email.id)
+                    } else {
+                        onEmailClick(email.id)
+                    }
+                },
+                onLongClick = { onToggleEmailSelection(email.id) },
+                isSelected = isSelected,
+                currentLabel = currentLabel
+            )
             Divider()
+        }
+
+        if (nextPageToken != null) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isLoadingMore) {
+                        CircularProgressIndicator()
+                    } else {
+                        Button(onClick = onLoadMore) {
+                            Text("Load More")
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun EmailItem(email: Email) {
+private fun EmailItem(
+    email: Email,
+    allLabels: List<GmailLabel>,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    isSelected: Boolean,
+    currentLabel: GmailLabel
+) {
+    val backgroundColor = if (isSelected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)
+    } else {
+        Color.Transparent
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(backgroundColor)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // Avatar with first letter of sender
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = email.getFromName().firstOrNull()?.uppercase() ?: "?",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.Bold
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.CheckCircle,
+                contentDescription = "Selected",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
             )
+        } else {
+            // Avatar with first letter of sender
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = email.getFromName().firstOrNull()?.uppercase() ?: "?",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
@@ -408,15 +545,64 @@ private fun EmailItem(email: Email) {
                 overflow = TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (email.labelIds.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val filteredLabelIds = email.labelIds.filter { it != currentLabel.id }
+                    filteredLabelIds.take(3).forEach { labelId ->
+                        val label = allLabels.find { it.id == labelId }
+                        if (label != null && label.id !in listOf("UNREAD", "INBOX", "SENT")) {
+                            LabelChip(label = label)
+                        }
+                    }
+
+                    if (filteredLabelIds.size > 3) {
+                        Text(
+                            text = "+${filteredLabelIds.size - 3}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
         // Date
         Text(
-            text = email.getFormattedDate(),
+            text = email.getSmartFormattedDate(),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun LabelChip(label: GmailLabel) {
+    val backgroundColor = label.backgroundColor?.let {
+        Color(android.graphics.Color.parseColor(it))
+    } ?: MaterialTheme.colorScheme.secondaryContainer
+
+    val textColor = label.textColor?.let {
+        Color(android.graphics.Color.parseColor(it))
+    } ?: MaterialTheme.colorScheme.onSecondaryContainer
+
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+        color = backgroundColor,
+        modifier = Modifier.padding(0.dp)
+    ) {
+        Text(
+            text = label.name,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
         )
     }
 }

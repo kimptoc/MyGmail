@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.tasks.await
+import com.google.api.services.gmail.GmailScopes
 
 class AndroidAuthRepository(
     private val activity: Activity,
@@ -24,7 +25,8 @@ class AndroidAuthRepository(
         val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
             .requestEmail()
             .requestScopes(
-                Scope("https://www.googleapis.com/auth/gmail.readonly")
+                Scope(GmailScopes.GMAIL_READONLY),
+                Scope(GmailScopes.GMAIL_MODIFY)
             )
             .build()
 
@@ -60,9 +62,19 @@ class AndroidAuthRepository(
     override suspend fun signOut() {
         try {
             googleSignInClient.signOut().await()
-            _authState.value = AuthState.Unauthenticated
         } catch (e: Exception) {
-            _authState.value = AuthState.Error(e.message ?: "Sign out failed")
+            android.util.Log.e("AndroidAuthRepo", "signOut failed", e)
+            // Don't block the user, but log the error
+        } finally {
+            _authState.value = AuthState.Unauthenticated
+        }
+
+        // Attempt to revoke access in the background, but don't wait for it
+        // and don't let it block the sign-out flow.
+        try {
+            googleSignInClient.revokeAccess().await()
+        } catch (e: Exception) {
+            android.util.Log.e("AndroidAuthRepo", "revokeAccess failed", e)
         }
     }
 

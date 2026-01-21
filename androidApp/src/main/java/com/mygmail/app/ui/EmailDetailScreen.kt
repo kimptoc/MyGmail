@@ -1,0 +1,177 @@
+package com.mygmail.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.mygmail.app.EmailDetailState
+import com.mygmail.shared.model.GmailLabel
+import com.mygmail.app.LabelsState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EmailDetailScreen(
+    emailDetailState: EmailDetailState,
+    labelsState: LabelsState,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    val subject = (emailDetailState as? EmailDetailState.Success)
+                        ?.emailDetail?.subject ?: "Email"
+                    Text(subject, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                }
+            )
+        }
+    ) { paddingValues ->
+        when (emailDetailState) {
+            is EmailDetailState.Loading -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            is EmailDetailState.Success -> {
+                val emailDetail = emailDetailState.emailDetail
+                val allLabels = (labelsState as? LabelsState.Success)?.labels ?: emptyList()
+
+                Column(modifier = Modifier.padding(paddingValues)) {
+                    // Labels
+                    if (emailDetail.labelIds.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            items(emailDetail.labelIds) { labelId ->
+                                val label = allLabels.find { it.id == labelId }
+                                if (label != null && label.id != "UNREAD") {
+                                    LabelChip(label = label)
+                                }
+                            }
+                        }
+                    }
+
+                    val body = emailDetail.htmlBody ?: emailDetail.plainTextBody?.let {
+                        // Convert plain text to a basic HTML document
+                        val escapedText = it
+                            .replace("&", "&amp;")
+                            .replace("<", "&lt;")
+                            .replace(">", "&gt;")
+                            .replace("\n", "<br>")
+                        "<html><body><pre>$escapedText</pre></body></html>"
+                    } ?: "<html><body>No content available</body></html>"
+
+                    AndroidView(
+                        factory = { context ->
+                            WebView(context).apply {
+                                settings.apply {
+                                    javaScriptEnabled = false
+                                    allowFileAccess = false
+                                    allowContentAccess = false
+                                    setSupportZoom(true)
+                                    builtInZoomControls = true
+                                    displayZoomControls = false
+                                }
+
+                                // Apply dark mode settings
+                                if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+                                    WebSettingsCompat.setForceDark(settings, WebSettingsCompat.FORCE_DARK_AUTO)
+                                }
+
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(
+                                        view: WebView?,
+                                        url: String?
+                                    ): Boolean {
+                                        url?.let {
+                                            try {
+                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(it))
+                                                context.startActivity(intent)
+                                            } catch (e: Exception) {
+                                                // Handle exception
+                                            }
+                                        }
+                                        return true
+                                    }
+                                }
+
+                                loadDataWithBaseURL(null, body, "text/html", "UTF-8", null)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            is EmailDetailState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = emailDetailState.message,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            is EmailDetailState.Idle -> {
+                // Should not happen
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabelChip(label: GmailLabel) {
+    val backgroundColor = label.backgroundColor?.let {
+        androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it))
+    } ?: MaterialTheme.colorScheme.secondaryContainer
+
+    val textColor = label.textColor?.let {
+        androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(it))
+    } ?: MaterialTheme.colorScheme.onSecondaryContainer
+
+    Surface(
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp),
+        color = backgroundColor,
+        modifier = Modifier.padding(0.dp)
+    ) {
+        Text(
+            text = label.name,
+            style = MaterialTheme.typography.labelSmall,
+            color = textColor,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
