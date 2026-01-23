@@ -1,5 +1,14 @@
 import Foundation
 import shared // Import the shared module
+#if canImport(UIKit)
+import UIKit
+#endif
+
+#if canImport(UIKit)
+typealias RootViewController = UIViewController
+#else
+typealias RootViewController = AnyObject
+#endif
 
 @MainActor
 class AuthViewModel: ObservableObject {
@@ -7,17 +16,16 @@ class AuthViewModel: ObservableObject {
 
     private var authRepository: IosAuthRepository?
 
-    func configure(rootViewController: UIViewController) {
+    func configure(rootViewController: RootViewController) {
+#if canImport(UIKit)
         self.authRepository = IosDependencies.shared.getAuthRepository(
             rootViewController: rootViewController
         )
 
-        // Observe the auth state from the repository
-        authRepository?.authState.subscribe { [weak self] state in
-            if let state = state {
-                self?.authState = state
-            }
+        if let state = authRepository?.authState.value as? AuthState {
+            self.authState = state
         }
+#endif
     }
 
     func signIn() {
@@ -29,12 +37,20 @@ class AuthViewModel: ObservableObject {
             if result != nil {
                 print("Sign-in successful!")
             }
+
+            if let state = self.authRepository?.authState.value as? AuthState {
+                self.authState = state
+            }
         }
     }
 
     func signOut() {
-        authRepository?.signOut { _, _ in
+        authRepository?.signOut { _ in
             print("Signed out.")
+        }
+
+        if let state = authRepository?.authState.value as? AuthState {
+            self.authState = state
         }
     }
 }

@@ -7,6 +7,9 @@
 
 import SwiftUI
 import shared
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct ContentView: View {
     @StateObject private var authViewModel = AuthViewModel()
@@ -17,20 +20,30 @@ struct ContentView: View {
             case is AuthState.Authenticated:
                 // User is authenticated, show the main app content
                 Text("Welcome, " + ((authViewModel.authState as? AuthState.Authenticated)?.userEmail ?? "user"))
-                Button("Sign Out", action: authViewModel.signOut)
+                Button("Sign Out") {
+                    Task { @MainActor in
+                        authViewModel.signOut()
+                    }
+                }
             case is AuthState.Loading:
                 ProgressView()
             default:
                 // User is not authenticated, show the sign-in button
-                SignInButton(action: authViewModel.signIn)
+                SignInButton {
+                    Task { @MainActor in
+                        authViewModel.signIn()
+                    }
+                }
             }
         }
         .onAppear {
             // Get the root view controller to present the sign-in sheet
+#if canImport(UIKit)
             if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                let rootViewController = windowScene.windows.first?.rootViewController {
                 authViewModel.configure(rootViewController: rootViewController)
             }
+#endif
         }
     }
 }
@@ -49,4 +62,3 @@ struct SignInButton: View {
         }
     }
 }
-
