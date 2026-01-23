@@ -21,4 +21,5 @@ interface GmailRepository {
     suspend fun getEmailDetail(emailId: String): Result<EmailDetail>
     suspend fun markAsRead(emailId: String): Result<Unit>
     suspend fun removeLabelFromEmails(emailIds: List<String>, labelIdToRemove: String): Result<Unit>
+    suspend fun moveEmailsToLabel(emailIds: List<String>, targetLabelId: String, currentLabelId: String): Result<Unit>
 }

@@ -333,4 +333,28 @@ class AndroidGmailRepository(
             Result.failure(e)
         }
     }
+
+    override suspend fun moveEmailsToLabel(
+        emailIds: List<String>,
+        targetLabelId: String,
+        currentLabelId: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val service = gmailService ?: initializeGmailService()
+                ?: return@withContext Result.failure(Exception("Not authenticated"))
+
+            val batchModifyRequest = com.google.api.services.gmail.model.BatchModifyMessagesRequest()
+                .setIds(emailIds)
+                .setAddLabelIds(listOf(targetLabelId))
+                .setRemoveLabelIds(listOf(currentLabelId))
+
+            service.users().messages()
+                .batchModify("me", batchModifyRequest)
+                .execute()
+
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }

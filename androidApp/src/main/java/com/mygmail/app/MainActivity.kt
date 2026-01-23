@@ -112,6 +112,8 @@ fun MyGmailApp(
                     val currentLabel by viewModel.currentLabel.collectAsState()
                     val recentLabelIds by viewModel.recentLabelIds.collectAsState()
                     val selectedEmailIds by viewModel.selectedEmailIds.collectAsState()
+                    val showMoveDialog by viewModel.showMoveDialog.collectAsState()
+                    val recentMoveLabelIds by viewModel.recentMoveLabelIds.collectAsState()
 
                     InboxScreen(
                         emailListState = emailListState,
@@ -120,6 +122,8 @@ fun MyGmailApp(
                         recentLabelIds = recentLabelIds,
                         userEmail = userEmail,
                         selectedEmailIds = selectedEmailIds,
+                        showMoveDialog = showMoveDialog,
+                        recentMoveLabelIds = recentMoveLabelIds,
                         onRefresh = { viewModel.loadEmails() },
                         onSignOut = { viewModel.signOut() },
                         onLabelSelected = { label -> viewModel.selectLabel(label) },
@@ -135,7 +139,10 @@ fun MyGmailApp(
                         onToggleEmailSelection = { emailId -> viewModel.toggleEmailSelection(emailId) },
                         onSelectAllEmails = { viewModel.selectAllEmails() },
                         onClearEmailSelections = { viewModel.clearEmailSelections() },
-                        onRemoveLabelFromSelectedEmails = { viewModel.removeLabelFromSelectedEmails() }
+                        onRemoveLabelFromSelectedEmails = { viewModel.removeLabelFromSelectedEmails() },
+                        onShowMoveDialog = { viewModel.showMoveToFolderDialog() },
+                        onDismissMoveDialog = { viewModel.dismissMoveToFolderDialog() },
+                        onMoveToFolder = { label -> viewModel.moveSelectedEmailsToLabel(label) }
                     )
                 }
 

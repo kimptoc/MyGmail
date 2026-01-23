@@ -16,7 +16,9 @@ class RecentLabelsManager(private val context: Context) {
 
     companion object {
         private val RECENT_LABELS_KEY = stringPreferencesKey("recent_labels")
+        private val RECENT_MOVE_LABELS_KEY = stringPreferencesKey("recent_move_labels")
         private const val MAX_RECENT_LABELS = 5
+        private const val MAX_RECENT_MOVE_LABELS_STORAGE = 10
         private const val SEPARATOR = ","
     }
 
@@ -31,6 +33,18 @@ class RecentLabelsManager(private val context: Context) {
             } else {
                 recentLabelsString.split(SEPARATOR)
             }
+        }
+
+    /**
+     * Get the list of recent move label IDs as a Flow
+     */
+    val recentMoveLabelIds: Flow<List<String>> = context.dataStore.data
+        .map { preferences ->
+            preferences[RECENT_MOVE_LABELS_KEY]
+                ?.split(",")
+                ?.filter { it.isNotBlank() }
+                ?.take(MAX_RECENT_LABELS)
+                ?: emptyList()
         }
 
     /**
@@ -57,11 +71,39 @@ class RecentLabelsManager(private val context: Context) {
     }
 
     /**
+     * Add a label to the recent move list. If it already exists, move it to the front.
+     * Keep only the last MAX_RECENT_MOVE_LABELS_STORAGE items to ensure 5 unique labels.
+     */
+    suspend fun addRecentMoveLabel(labelId: String) {
+        context.dataStore.edit { preferences ->
+            val current = preferences[RECENT_MOVE_LABELS_KEY]
+                ?.split(",")
+                ?.filter { it.isNotBlank() }
+                ?: emptyList()
+
+            // Remove if exists, add to front
+            val updated = listOf(labelId) + current.filter { it != labelId }
+
+            // Keep last 10 to ensure 5 unique after filtering
+            preferences[RECENT_MOVE_LABELS_KEY] = updated.take(MAX_RECENT_MOVE_LABELS_STORAGE).joinToString(",")
+        }
+    }
+
+    /**
      * Clear all recent labels
      */
     suspend fun clearRecentLabels() {
         context.dataStore.edit { preferences ->
             preferences.remove(RECENT_LABELS_KEY)
+        }
+    }
+
+    /**
+     * Clear all recent move labels
+     */
+    suspend fun clearRecentMoveLabels() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(RECENT_MOVE_LABELS_KEY)
         }
     }
 }

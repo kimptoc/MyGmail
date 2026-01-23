@@ -6,4 +6,8 @@
     <string name="error_loading_emails">Error loading emails</string>
     <string name="no_emails">No emails in your inbox</string>
     <string name="sign_out">Sign Out</string>
+    <string name="move_to_folder">Move to folder</string>
+    <string name="recently_used">Recently Used</string>
+    <string name="all_folders">All Folders</string>
+    <string name="cancel">Cancel</string>
 </resources>

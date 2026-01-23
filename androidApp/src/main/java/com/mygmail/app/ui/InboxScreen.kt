@@ -37,6 +37,8 @@ fun InboxScreen(
     recentLabelIds: List<String>,
     userEmail: String,
     selectedEmailIds: Set<String>,
+    showMoveDialog: Boolean,
+    recentMoveLabelIds: List<String>,
     onRefresh: () -> Unit,
     onSignOut: () -> Unit,
     onLabelSelected: (GmailLabel) -> Unit,
@@ -45,7 +47,10 @@ fun InboxScreen(
     onToggleEmailSelection: (String) -> Unit,
     onSelectAllEmails: () -> Unit,
     onClearEmailSelections: () -> Unit,
-    onRemoveLabelFromSelectedEmails: () -> Unit
+    onRemoveLabelFromSelectedEmails: () -> Unit,
+    onShowMoveDialog: () -> Unit,
+    onDismissMoveDialog: () -> Unit,
+    onMoveToFolder: (GmailLabel) -> Unit
 ) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -83,7 +88,8 @@ fun InboxScreen(
                         selectedCount = selectedEmailIds.size,
                         onClearSelections = onClearEmailSelections,
                         onSelectAll = onSelectAllEmails,
-                        onRemoveLabel = onRemoveLabelFromSelectedEmails
+                        onRemoveLabel = onRemoveLabelFromSelectedEmails,
+                        onMoveToFolder = onShowMoveDialog
                     )
                 } else {
                     TopAppBar(
@@ -145,6 +151,18 @@ fun InboxScreen(
             }
         }
     }
+
+    if (showMoveDialog && labelsState is LabelsState.Success) {
+        FolderSelectionDialog(
+            labels = labelsState.labels,
+            recentLabelIds = recentMoveLabelIds,
+            currentLabelId = currentLabel.id,
+            onLabelSelected = { selectedLabel ->
+                onMoveToFolder(selectedLabel)
+            },
+            onDismiss = onDismissMoveDialog
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,7 +171,9 @@ private fun SelectionTopAppBar(
     selectedCount: Int,
     onClearSelections: () -> Unit,
     onSelectAll: () -> Unit,
-    onRemoveLabel: () -> Unit
+    onRemoveLabel: () -> Unit,
+    onMoveToFolder: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     TopAppBar(
         title = { Text("$selectedCount selected") },
@@ -166,19 +186,31 @@ private fun SelectionTopAppBar(
             }
         },
         actions = {
+            // Select All button
             IconButton(onClick = onSelectAll) {
                 Icon(
                     imageVector = Icons.Default.SelectAll,
-                    contentDescription = "Select All"
+                    contentDescription = "Select all"
                 )
             }
+
+            // Move to folder button
+            IconButton(onClick = onMoveToFolder) {
+                Icon(
+                    imageVector = Icons.Default.DriveFileMove,
+                    contentDescription = "Move to folder"
+                )
+            }
+
+            // Existing: Remove label button
             IconButton(onClick = onRemoveLabel) {
                 Icon(
                     imageVector = Icons.Default.LabelOff,
-                    contentDescription = "Remove Label"
+                    contentDescription = "Remove label"
                 )
             }
-        }
+        },
+        modifier = modifier
     )
 }
 

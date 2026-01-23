@@ -45,6 +45,15 @@ class EmailViewModel(
     private val recentLabelsManager: RecentLabelsManager
 ) : ViewModel() {
 
+    init {
+        // Load recent move labels
+        viewModelScope.launch {
+            recentLabelsManager.recentMoveLabelIds.collect { labelIds ->
+                _recentMoveLabelIds.value = labelIds
+            }
+        }
+    }
+
     val authState: StateFlow<AuthState> = authRepository.authState
 
     private val _emailListState = MutableStateFlow<EmailListState>(EmailListState.Loading)
@@ -66,6 +75,13 @@ class EmailViewModel(
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
         )
+
+    // Move dialog state
+    private val _showMoveDialog = MutableStateFlow(false)
+    val showMoveDialog: StateFlow<Boolean> = _showMoveDialog.asStateFlow()
+
+    private val _recentMoveLabelIds = MutableStateFlow<List<String>>(emptyList())
+    val recentMoveLabelIds: StateFlow<List<String>> = _recentMoveLabelIds.asStateFlow()
 
     private val _selectedEmailIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedEmailIds: StateFlow<Set<String>> = _selectedEmailIds.asStateFlow()
@@ -89,6 +105,65 @@ class EmailViewModel(
 
     fun clearEmailSelections() {
         _selectedEmailIds.value = emptySet()
+    }
+
+    // Show the move dialog
+    fun showMoveToFolderDialog() {
+        _showMoveDialog.value = true
+    }
+
+    // Dismiss the move dialog
+    fun dismissMoveToFolderDialog() {
+        _showMoveDialog.value = false
+    }
+
+    // Perform the move operation
+    fun moveSelectedEmailsToLabel(targetLabel: GmailLabel) {
+        viewModelScope.launch {
+            val selectedIds = _selectedEmailIds.value.toList()
+            val currentLabelId = _currentLabel.value.id
+
+            if (selectedIds.isEmpty() || targetLabel.id == currentLabelId) {
+                dismissMoveToFolderDialog()
+                return@launch
+            }
+
+            // Show loading state (optional)
+            val currentState = _emailListState.value
+            if (currentState is EmailListState.Success) {
+                _emailListState.value = currentState.copy(isLoadingMore = true)
+            }
+
+            // Perform the move
+            val result = gmailRepository.moveEmailsToLabel(
+                emailIds = selectedIds,
+                targetLabelId = targetLabel.id,
+                currentLabelId = currentLabelId
+            )
+
+            result.fold(
+                onSuccess = {
+                    // Track this label as recently used for moves
+                    recentLabelsManager.addRecentMoveLabel(targetLabel.id)
+
+                    // Clear selections
+                    clearEmailSelections()
+
+                    // Refresh email list
+                    loadEmails()
+
+                    // Dismiss dialog
+                    dismissMoveToFolderDialog()
+                },
+                onFailure = { error ->
+                    // Handle error (show snackbar, etc.)
+                    _emailListState.value = EmailListState.Error(
+                        error.message ?: "Failed to move emails"
+                    )
+                    dismissMoveToFolderDialog()
+                }
+            )
+        }
     }
 
     fun removeLabelFromSelectedEmails() {
