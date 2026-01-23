@@ -1,5 +1,19 @@
+fun getProperty(file: java.io.File, key: String): String? {
+    if (!file.exists()) {
+        return null
+    }
+    for (line in file.readLines()) {
+        val parts = line.split("=", limit = 2)
+        if (parts.size == 2 && parts[0].trim() == key) {
+            return parts[1].trim()
+        }
+    }
+    return null
+}
+
 plugins {
     kotlin("multiplatform")
+    kotlin("native.cocoapods")
     kotlin("plugin.serialization")
     id("com.android.library")
 }
@@ -15,14 +29,23 @@ kotlin {
         }
     }
 
-    listOf(
+    val iosTargets = listOf(
         iosX64(),
         iosArm64(),
         iosSimulatorArm64()
-    ).forEach {
-        it.binaries.framework {
+    )
+
+    iosTargets.forEach { iosTarget ->
+        iosTarget.binaries.framework {
             baseName = "shared"
-            isStatic = true
+            isStatic = false
+        }
+
+        // Configure compiler options to find CocoaPods frameworks
+        iosTarget.compilations.getByName("main") {
+            cinterops {
+                // Framework search paths will be configured by CocoaPods
+            }
         }
     }
 
@@ -70,6 +93,49 @@ kotlin {
 
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:2.3.7")
+        }
+    }
+
+    cocoapods {
+        summary = "Shared library for MyGmail"
+        homepage = "https://github.com/your-repo/MyGmail"
+        version = "1.0"
+        ios.deploymentTarget = "14.1"
+        framework {
+            baseName = "shared"
+            isStatic = false
+        }
+        podfile = project.file("../iosApp/Podfile")
+
+        // Declare CocoaPods dependencies
+        pod("GoogleSignIn")
+    }
+
+    // Reading properties and generating secrets
+    val iosLocalPropertiesFile = rootProject.file("ios.local.properties")
+    val iosClientId = getProperty(iosLocalPropertiesFile, "IOS_GOOGLE_CLIENT_ID") ?: ""
+
+    tasks.register("generateSecrets") {
+        val secretsFile = file("$buildDir/generated/secrets/ios/main/com/mygmail/shared/Secrets.kt")
+        outputs.file(secretsFile)
+        doLast {
+            secretsFile.parentFile.mkdirs()
+            secretsFile.writeText("""
+                package com.mygmail.shared
+
+                object Secrets {
+                    val IOS_GOOGLE_CLIENT_ID = "$iosClientId"
+                }
+            """.trimIndent())
+        }
+    }
+
+    sourceSets.getByName("iosMain").kotlin.srcDirs("$buildDir/generated/secrets/ios/main")
+
+    // Configure task dependencies for both JVM and Native compilation
+    tasks.configureEach {
+        if (name.startsWith("compileKotlinIos") || name == "compileIosMainKotlinMetadata") {
+            dependsOn("generateSecrets")
         }
     }
 }

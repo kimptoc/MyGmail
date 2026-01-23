@@ -37,3 +37,10 @@ gen/
 
 # Local configuration
 local.properties
+ios.local.properties
+
+# iOS/CocoaPods
+Podfile.lock
+Pods/
+*.xcworkspace/
+xcuserdata/
