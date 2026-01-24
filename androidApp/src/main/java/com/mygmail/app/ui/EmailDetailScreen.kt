@@ -22,6 +22,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.filled.LabelOff
 import androidx.compose.material.icons.filled.DriveFileMove
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -103,6 +106,55 @@ fun EmailDetailScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Email header with full subject and metadata
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        // Full subject
+                        Text(
+                            text = emailDetail.subject,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+
+                        // From
+                        Text(
+                            text = "From: ${emailDetail.from}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // To
+                        Text(
+                            text = "To: ${emailDetail.to}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // CC if present
+                        emailDetail.cc?.let { cc ->
+                            Text(
+                                text = "Cc: $cc",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // Date
+                        val dateFormat = SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
+                        val formattedDate = dateFormat.format(Date(emailDetail.receivedDate))
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+
+                        Divider(modifier = Modifier.padding(top = 12.dp))
                     }
 
                     // Wrap HTML content with responsive CSS to fix word-wrapping issues
