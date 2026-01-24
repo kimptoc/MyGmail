@@ -14,43 +14,51 @@ typealias RootViewController = AnyObject
 class AuthViewModel: ObservableObject {
     @Published var authState: AuthState = AuthState.Unauthenticated()
 
-    private var authRepository: IosAuthRepository?
+    private var authRepository: AuthRepository?
 
     func configure(rootViewController: RootViewController) {
-#if canImport(UIKit)
-        self.authRepository = IosDependencies.shared.getAuthRepository(
-            rootViewController: rootViewController
-        )
+        self.authRepository = IosDependencies.shared.getAuthRepository(rootViewController: rootViewController)
 
-        if let state = authRepository?.authState.value as? AuthState {
-            self.authState = state
+        // Update the UI with the current auth state
+        updateAuthState()
+    }
+
+    private func updateAuthState() {
+        // Get the current state from the repository
+        if let currentState = self.authRepository?.authState.value as? AuthState {
+            self.authState = currentState
         }
-#endif
     }
 
     func signIn() {
-        authRepository?.signIn { result, error in
-            if let error = error {
+        Task {
+            do {
+                try await authRepository?.signIn()
+                // Update state after sign in
+                await MainActor.run {
+                    updateAuthState()
+                }
+            } catch {
                 print("Sign-in error: \(error.localizedDescription)")
-                return
-            }
-            if result != nil {
-                print("Sign-in successful!")
-            }
-
-            if let state = self.authRepository?.authState.value as? AuthState {
-                self.authState = state
+                // Update state in case of error
+                await MainActor.run {
+                    updateAuthState()
+                }
             }
         }
     }
 
     func signOut() {
-        authRepository?.signOut { _ in
-            print("Signed out.")
-        }
-
-        if let state = authRepository?.authState.value as? AuthState {
-            self.authState = state
+        Task {
+            do {
+                try await authRepository?.signOut()
+            } catch {
+                print("Sign-out error: \(error.localizedDescription)")
+            }
+            // Update state after sign out
+            await MainActor.run {
+                updateAuthState()
+            }
         }
     }
 }

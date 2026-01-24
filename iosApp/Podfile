@@ -7,3 +7,21 @@ target 'iosApp' do
   platform :ios, '14.1'
   pod 'shared', :path => '../shared'
 end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    target.build_configurations.each do |config|
+      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '14.1'
+
+      # Specific settings for problematic pods
+      if ['GTMSessionFetcher', 'PromisesObjC'].include? target.name
+        config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '14.1'
+      end
+
+      # Suppress deprecation warnings from third-party Google pods
+      if ['GoogleSignIn', 'GoogleUtilities'].include? target.name
+        config.build_settings['GCC_WARN_ABOUT_DEPRECATED_FUNCTIONS'] = 'NO'
+      end
+    end
+  end
+end

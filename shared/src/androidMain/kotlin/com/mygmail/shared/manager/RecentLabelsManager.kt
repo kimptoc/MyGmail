@@ -12,7 +12,13 @@ import kotlinx.coroutines.flow.map
 // Extension property to create DataStore instance
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "recent_labels")
 
-class RecentLabelsManager(private val context: Context) {
+actual class RecentLabelsManagerFactory(private val context: Context) {
+    actual fun create(): RecentLabelsManager {
+        return RecentLabelsManagerImpl(context)
+    }
+}
+
+class RecentLabelsManagerImpl(private val context: Context) : RecentLabelsManager {
 
     companion object {
         private val RECENT_LABELS_KEY = stringPreferencesKey("recent_labels")
@@ -25,7 +31,7 @@ class RecentLabelsManager(private val context: Context) {
     /**
      * Get the list of recent label IDs as a Flow
      */
-    val recentLabelIds: Flow<List<String>> = context.dataStore.data
+    override val recentLabelIds: Flow<List<String>> = context.dataStore.data
         .map { preferences ->
             val recentLabelsString = preferences[RECENT_LABELS_KEY] ?: ""
             if (recentLabelsString.isEmpty()) {
@@ -38,7 +44,7 @@ class RecentLabelsManager(private val context: Context) {
     /**
      * Get the list of recent move label IDs as a Flow
      */
-    val recentMoveLabelIds: Flow<List<String>> = context.dataStore.data
+    override val recentMoveLabelIds: Flow<List<String>> = context.dataStore.data
         .map { preferences ->
             preferences[RECENT_MOVE_LABELS_KEY]
                 ?.split(",")
@@ -51,7 +57,7 @@ class RecentLabelsManager(private val context: Context) {
      * Add a label to the recent list. If it already exists, move it to the front.
      * Keep only the last MAX_RECENT_LABELS items.
      */
-    suspend fun addRecentLabel(labelId: String) {
+    override suspend fun addRecentLabel(labelId: String) {
         context.dataStore.edit { preferences ->
             val currentLabelsString = preferences[RECENT_LABELS_KEY] ?: ""
             val currentLabels = if (currentLabelsString.isEmpty()) {
@@ -74,7 +80,7 @@ class RecentLabelsManager(private val context: Context) {
      * Add a label to the recent move list. If it already exists, move it to the front.
      * Keep only the last MAX_RECENT_MOVE_LABELS_STORAGE items to ensure 5 unique labels.
      */
-    suspend fun addRecentMoveLabel(labelId: String) {
+    override suspend fun addRecentMoveLabel(labelId: String) {
         context.dataStore.edit { preferences ->
             val current = preferences[RECENT_MOVE_LABELS_KEY]
                 ?.split(",")
@@ -92,7 +98,7 @@ class RecentLabelsManager(private val context: Context) {
     /**
      * Clear all recent labels
      */
-    suspend fun clearRecentLabels() {
+    override suspend fun clearRecentLabels() {
         context.dataStore.edit { preferences ->
             preferences.remove(RECENT_LABELS_KEY)
         }
@@ -101,7 +107,7 @@ class RecentLabelsManager(private val context: Context) {
     /**
      * Clear all recent move labels
      */
-    suspend fun clearRecentMoveLabels() {
+    override suspend fun clearRecentMoveLabels() {
         context.dataStore.edit { preferences ->
             preferences.remove(RECENT_MOVE_LABELS_KEY)
         }
