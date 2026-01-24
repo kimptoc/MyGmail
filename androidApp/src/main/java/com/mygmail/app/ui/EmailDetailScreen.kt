@@ -105,15 +105,55 @@ fun EmailDetailScreen(
                         }
                     }
 
-                    val body = emailDetail.htmlBody ?: emailDetail.plainTextBody?.let {
+                    // Wrap HTML content with responsive CSS to fix word-wrapping issues
+                    fun wrapWithResponsiveHtml(content: String): String {
+                        return """
+                            <html>
+                            <head>
+                                <meta name="viewport" content="width=device-width, shrink-to-fit=yes">
+                                <style>
+                                    body {
+                                        word-wrap: break-word;
+                                        overflow-wrap: break-word;
+                                        max-width: 100%;
+                                        padding: 8px;
+                                        margin: 0;
+                                    }
+                                    img { max-width: 100%; height: auto; }
+                                    pre { white-space: pre-wrap; word-wrap: break-word; }
+                                    table { max-width: 100%; table-layout: fixed; }
+                                    td, th { word-wrap: break-word; overflow-wrap: break-word; }
+                                </style>
+                            </head>
+                            <body>$content</body>
+                            </html>
+                        """.trimIndent()
+                    }
+
+                    val body = emailDetail.htmlBody?.let { html ->
+                        // Extract body content if full HTML document, otherwise use as-is
+                        val bodyContent = if (html.contains("<body", ignoreCase = true)) {
+                            val bodyStart = html.indexOf("<body", ignoreCase = true)
+                            val bodyTagEnd = html.indexOf(">", bodyStart) + 1
+                            val bodyEnd = html.indexOf("</body>", ignoreCase = true)
+                            if (bodyEnd > bodyTagEnd) {
+                                html.substring(bodyTagEnd, bodyEnd)
+                            } else {
+                                html
+                            }
+                        } else {
+                            html
+                        }
+                        wrapWithResponsiveHtml(bodyContent)
+                    } ?: emailDetail.plainTextBody?.let {
                         // Convert plain text to a basic HTML document
                         val escapedText = it
                             .replace("&", "&amp;")
                             .replace("<", "&lt;")
                             .replace(">", "&gt;")
                             .replace("\n", "<br>")
-                        "<html><body><pre>$escapedText</pre></body></html>"
-                    } ?: "<html><body>No content available</body></html>"
+                        wrapWithResponsiveHtml("<pre>$escapedText</pre>")
+                    } ?: wrapWithResponsiveHtml("No content available")
 
                     AndroidView(
                         factory = { context ->

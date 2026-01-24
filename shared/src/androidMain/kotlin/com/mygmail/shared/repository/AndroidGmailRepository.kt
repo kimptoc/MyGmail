@@ -235,9 +235,26 @@ class AndroidGmailRepository(
 
             if (fullMessage.payload?.body?.data != null) {
                 val data = fullMessage.payload.body.data
-                plainTextBody = String(android.util.Base64.decode(data, android.util.Base64.URL_SAFE))
+                val decodedContent = String(android.util.Base64.decode(data, android.util.Base64.URL_SAFE))
+                // Check MIME type to determine if it's HTML or plain text
+                when (fullMessage.payload.mimeType) {
+                    "text/html" -> htmlBody = decodedContent
+                    "text/plain" -> plainTextBody = decodedContent
+                    else -> plainTextBody = decodedContent // Default to plain text
+                }
             } else {
                 parseParts(fullMessage.payload?.parts)
+            }
+
+            // If we only have plain text but it looks like HTML, treat it as HTML
+            if (htmlBody == null && plainTextBody != null) {
+                val trimmed = plainTextBody!!.trim()
+                if (trimmed.startsWith("<!DOCTYPE", ignoreCase = true) ||
+                    trimmed.startsWith("<html", ignoreCase = true) ||
+                    (trimmed.contains("<head", ignoreCase = true) && trimmed.contains("<body", ignoreCase = true))) {
+                    htmlBody = plainTextBody
+                    plainTextBody = null
+                }
             }
 
             val emailDetail = EmailDetail(
