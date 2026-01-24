@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mygmail.app.BuildConfig
 import com.mygmail.app.EmailListState
 import com.mygmail.app.LabelsState
 import com.mygmail.app.R
@@ -230,11 +231,21 @@ private fun NavigationDrawerContent(
             .padding(16.dp)
     ) {
         // Header
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineSmall,
+        Row(
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier.padding(vertical = 16.dp)
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = BuildConfig.BUILD_DATE,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         Text(
             text = userEmail,

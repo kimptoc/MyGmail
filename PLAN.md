@@ -1,3 +1,72 @@
+# Plan: Add Build Date/Time Display (Android Only)
+
+## Priority: HIGH
+
+## Overview
+Add a build date/time indicator displayed in smaller font next to the app name "MyGmail" in the left sidebar/drawer on Android.
+
+---
+
+## Files to Modify
+
+1. **`androidApp/build.gradle.kts`** - Add build date/time to BuildConfig
+2. **`androidApp/src/main/java/com/mygmail/app/ui/InboxScreen.kt`** - Display build date in NavigationDrawerContent
+
+---
+
+## Implementation Steps
+
+### Step 1: Add BUILD_DATE to BuildConfig
+In `androidApp/build.gradle.kts`, add to `defaultConfig` block after the existing `buildConfigField` for GOOGLE_CLIENT_ID:
+```kotlin
+buildConfigField("String", "BUILD_DATE", "\"${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))}\"")
+```
+
+### Step 2: Update Drawer UI
+In `InboxScreen.kt` `NavigationDrawerContent` (around line 232), change the app name display from:
+```kotlin
+Text(
+    text = stringResource(R.string.app_name),
+    style = MaterialTheme.typography.headlineSmall,
+    modifier = Modifier.padding(vertical = 16.dp)
+)
+```
+To:
+```kotlin
+Row(
+    verticalAlignment = Alignment.Bottom,
+    modifier = Modifier.padding(vertical = 16.dp)
+) {
+    Text(
+        text = stringResource(R.string.app_name),
+        style = MaterialTheme.typography.headlineSmall
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(
+        text = BuildConfig.BUILD_DATE,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+```
+
+Add import at top of file:
+```kotlin
+import com.mygmail.app.BuildConfig
+```
+
+---
+
+## Verification
+
+1. Run `./gradlew installDebug`
+2. Open the app and tap the hamburger menu to open the drawer
+3. Confirm build date appears in small gray font next to "MyGmail"
+4. Rebuild and verify the date/time updates with each new build
+
+---
+---
+
 # Plan: Add Move to Folder Action for Selected Emails
 
 ## Overview
@@ -400,100 +469,12 @@ val recentMoveLabelIds by emailViewModel.recentMoveLabelIds.collectAsState()
 - [ ] Recent folders appear in correct order (most recent first)
 
 ---
-
-## Step 9: UI/UX Enhancements (Optional Future Work)
-
-1. **Search/Filter:**
-   - Add search bar in dialog to filter folders by name
-   - Useful for users with many labels
-
-2. **Visual Feedback:**
-   - Show loading indicator during move operation
-   - Show success snackbar: "Moved X email(s) to [Folder Name]"
-   - Show undo option in snackbar
-
-3. **Create New Folder:**
-   - Add "Create new folder" option at bottom of dialog
-   - Inline text field appears
-   - Creates folder and moves emails in one action
-
-4. **Keyboard Navigation:**
-   - Support keyboard shortcuts for move action
-   - Support arrow keys to navigate folder list
-
-5. **Smart Suggestions:**
-   - Instead of just recent folders, suggest based on:
-     - Sender (emails from this sender usually go to...)
-     - Subject keywords
-     - Time of day
-
-6. **Batch Move History:**
-   - Track not just recent folders, but entire move operations
-   - Allow "Repeat last move" action for quick batch processing
-
 ---
 
-## File Summary
+# Plan: Implement iOS Gmail Functionality [ON HOLD]
 
-### Files to Create:
-1. `androidApp/src/main/java/com/mygmail/app/ui/FolderSelectionDialog.kt`
-
-### Files to Modify:
-1. `shared/src/commonMain/kotlin/com/mygmail/shared/repository/GmailRepository.kt`
-2. `shared/src/androidMain/kotlin/com/mygmail/shared/repository/AndroidGmailRepository.kt`
-3. `shared/src/androidMain/kotlin/com/mygmail/shared/manager/RecentLabelsManager.kt`
-4. `androidApp/src/main/java/com/mygmail/app/EmailViewModel.kt`
-5. `androidApp/src/main/java/com/mygmail/app/ui/InboxScreen.kt`
-6. `androidApp/src/main/java/com/mygmail/app/MainActivity.kt`
-
-### Dependencies to Add:
-None - all required dependencies already exist in the project.
-
----
-
-## Implementation Order
-
-Recommended order for implementing this feature:
-
-1. **Start with Repository layer** (Step 3) - Add API call for moving emails
-2. **Update RecentLabelsManager** (Step 2) - Add move tracking
-3. **Create UI Dialog** (Step 1) - Build the folder selection component
-4. **Update ViewModel** (Step 4) - Add state and orchestration logic
-5. **Add UI Button** (Step 5) - Add move button to selection toolbar
-6. **Integrate Dialog** (Step 6) - Connect dialog to InboxScreen
-7. **Wire in MainActivity** (Step 7) - Connect all state flows
-8. **Test** (Step 8) - Verify functionality end-to-end
-
----
-
-## Estimated Effort
-
-- **Repository layer:** 30 minutes
-- **RecentLabelsManager updates:** 30 minutes
-- **FolderSelectionDialog UI:** 1-2 hours
-- **ViewModel updates:** 45 minutes
-- **InboxScreen integration:** 30 minutes
-- **MainActivity wiring:** 15 minutes
-- **Testing and debugging:** 1-2 hours
-
-**Total:** 4-6 hours
-
----
-
-## Notes
-
-- Gmail uses a label-based system, not traditional folders. "Moving" an email means adding the destination label and removing the source label.
-- System labels like INBOX, SENT, etc., can be used as destinations.
-- Consider excluding certain labels from the move dialog:
-  - STARRED (it's a flag, not a folder)
-  - IMPORTANT (also a flag)
-  - UNREAD (state, not folder)
-- The current implementation of `removeLabelFromSelectedEmails()` can be refactored to use the new `moveEmailsToLabel()` method by passing TRASH as the target label.
-
----
----
-
-# Plan: Implement iOS Gmail Functionality
+**Status: ON HOLD**
+*The following work is currently paused. Please focus on Android features.*
 
 ## Overview
 The iOS app currently only supports Google authentication (sign in/out). This plan outlines the steps to add Gmail functionality to match the Android app's features: listing emails, viewing email details, and managing labels.
@@ -749,9 +730,7 @@ struct EmailListView: View {
                 } else if let error = viewModel.errorMessage {
                     VStack {
                         Text("Error: \(error)")
-                        Button("Retry") {
-                            viewModel.loadEmails()
-                        }
+                        Button("Retry") { viewModel.loadEmails() }
                     }
                 } else {
                     List(viewModel.emails, id: \.id) { email in
@@ -768,10 +747,9 @@ struct EmailListView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Menu {
-                        ForEach(viewModel.labels, id: \.id) { label in
-                            Button(label.name) {
-                                viewModel.selectLabel(label)
-                            }
+                        ForEach(viewModel.labels, id: \.id) {
+                            label in
+                            Button(label.name) { viewModel.selectLabel(label) }
                         }
                     } label: {
                         Image(systemName: "line.3.horizontal.decrease.circle")
@@ -920,9 +898,7 @@ struct EmailDetailView: View {
             } else if let error = viewModel.errorMessage {
                 VStack {
                     Text("Error: \(error)")
-                    Button("Retry") {
-                        viewModel.loadEmailDetail()
-                    }
+                    Button("Retry") { viewModel.loadEmailDetail() }
                 }
             } else if let detail = viewModel.emailDetail {
                 VStack(alignment: .leading, spacing: 16) {
