@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
 
         authRepository = AndroidAuthRepository(this, clientId)
         gmailRepository = AndroidGmailRepository(this)
-        recentLabelsManager = com.mygmail.shared.manager.RecentLabelsManager(this)
+        recentLabelsManager = com.mygmail.shared.manager.RecentLabelsManagerFactory(this).create()
 
         setContent {
             MaterialTheme {
