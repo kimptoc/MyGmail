@@ -1,6 +1,7 @@
 # Plan: Add Build Date/Time Display (Android Only)
 
 ## Priority: HIGH
+## Status: COMPLETED ✅
 
 ## Overview
 Add a build date/time indicator displayed in smaller font next to the app name "MyGmail" in the left sidebar/drawer on Android.
@@ -63,6 +64,203 @@ import com.mygmail.app.BuildConfig
 2. Open the app and tap the hamburger menu to open the drawer
 3. Confirm build date appears in small gray font next to "MyGmail"
 4. Rebuild and verify the date/time updates with each new build
+
+---
+---
+
+# Plan: Add Label Actions to Email Detail Screen (Android)
+
+## Priority: HIGH
+## Status: COMPLETED ✅
+
+## Overview
+Add "Remove Label" and "Move to Other Label" actions to the email detail screen. When either action is performed, the view stays on the same email but the labels update to reflect the change.
+
+---
+
+## Files to Modify
+
+1. **`androidApp/src/main/java/com/mygmail/app/ui/EmailDetailScreen.kt`** - Add action buttons to TopAppBar
+2. **`androidApp/src/main/java/com/mygmail/app/EmailViewModel.kt`** - Add single-email label methods and move dialog state
+3. **`androidApp/src/main/java/com/mygmail/app/MainActivity.kt`** - Wire up new callbacks
+
+---
+
+## Implementation Steps
+
+### Step 1: Add ViewModel Methods for Single-Email Label Operations
+
+In `EmailViewModel.kt`, add new state and methods:
+
+```kotlin
+// State for showing move dialog in detail view
+private val _showDetailMoveDialog = MutableStateFlow(false)
+val showDetailMoveDialog: StateFlow<Boolean> = _showDetailMoveDialog.asStateFlow()
+
+// Show/dismiss the move dialog for detail view
+fun showDetailMoveDialog() {
+    _showDetailMoveDialog.value = true
+}
+
+fun dismissDetailMoveDialog() {
+    _showDetailMoveDialog.value = false
+}
+
+// Remove current label from single email (stays in detail view)
+fun removeLabelFromEmail(emailId: String, labelId: String) {
+    viewModelScope.launch {
+        val result = gmailRepository.removeLabelFromEmails(listOf(emailId), labelId)
+        result.fold(
+            onSuccess = {
+                // Reload email detail to update labels
+                loadEmailDetail(emailId)
+            },
+            onFailure = { /* optionally handle error */ }
+        )
+    }
+}
+
+// Move single email to another label (stays in detail view)
+fun moveEmailToLabel(emailId: String, currentLabelId: String, targetLabel: GmailLabel) {
+    viewModelScope.launch {
+        if (targetLabel.id == currentLabelId) {
+            dismissDetailMoveDialog()
+            return@launch
+        }
+
+        val result = gmailRepository.moveEmailsToLabel(
+            emailIds = listOf(emailId),
+            targetLabelId = targetLabel.id,
+            currentLabelId = currentLabelId
+        )
+
+        result.fold(
+            onSuccess = {
+                recentLabelsManager.addRecentMoveLabel(targetLabel.id)
+                // Reload email detail to update labels
+                loadEmailDetail(emailId)
+                dismissDetailMoveDialog()
+            },
+            onFailure = {
+                dismissDetailMoveDialog()
+            }
+        )
+    }
+}
+```
+
+### Step 2: Update EmailDetailScreen with Action Buttons
+
+In `EmailDetailScreen.kt`, modify the TopAppBar to add action buttons:
+
+```kotlin
+@Composable
+fun EmailDetailScreen(
+    emailDetailState: EmailDetailState,
+    labelsState: LabelsState,
+    currentLabelId: String,                    // NEW: Current folder being viewed
+    showMoveDialog: Boolean,                   // NEW: Move dialog state
+    recentMoveLabelIds: List<String>,          // NEW: Recent labels for move dialog
+    onBack: () -> Unit,
+    onRemoveLabel: (emailId: String) -> Unit,  // NEW: Remove current label
+    onShowMoveDialog: () -> Unit,              // NEW: Show move dialog
+    onDismissMoveDialog: () -> Unit,           // NEW: Dismiss move dialog
+    onMoveToLabel: (emailId: String, GmailLabel) -> Unit  // NEW: Perform move
+) {
+    // ... existing code ...
+
+    TopAppBar(
+        title = { /* existing title */ },
+        navigationIcon = { /* existing back button */ },
+        actions = {
+            // Remove Label button
+            IconButton(onClick = {
+                (emailDetailState as? EmailDetailState.Success)?.emailDetail?.id?.let { emailId ->
+                    onRemoveLabel(emailId)
+                }
+            }) {
+                Icon(Icons.Default.LabelOff, contentDescription = "Remove from folder")
+            }
+
+            // Move to Folder button
+            IconButton(onClick = onShowMoveDialog) {
+                Icon(Icons.Default.DriveFileMove, contentDescription = "Move to folder")
+            }
+        }
+    )
+
+    // Add FolderSelectionDialog at end of composable
+    if (showMoveDialog && labelsState is LabelsState.Success) {
+        val emailId = (emailDetailState as? EmailDetailState.Success)?.emailDetail?.id
+        if (emailId != null) {
+            FolderSelectionDialog(
+                labels = labelsState.labels,
+                recentLabelIds = recentMoveLabelIds,
+                currentLabelId = currentLabelId,
+                onLabelSelected = { label -> onMoveToLabel(emailId, label) },
+                onDismiss = onDismissMoveDialog
+            )
+        }
+    }
+}
+```
+
+### Step 3: Wire Up in MainActivity
+
+In `MainActivity.kt`, update the EmailDetailScreen call in the NavHost:
+
+```kotlin
+composable("detail/{emailId}") { backStackEntry ->
+    val emailDetailState by viewModel.emailDetailState.collectAsState()
+    val labelsState by viewModel.labelsState.collectAsState()
+    val currentLabel by viewModel.currentLabel.collectAsState()
+    val showDetailMoveDialog by viewModel.showDetailMoveDialog.collectAsState()
+    val recentMoveLabelIds by viewModel.recentMoveLabelIds.collectAsState()
+
+    EmailDetailScreen(
+        emailDetailState = emailDetailState,
+        labelsState = labelsState,
+        currentLabelId = currentLabel.id,
+        showMoveDialog = showDetailMoveDialog,
+        recentMoveLabelIds = recentMoveLabelIds,
+        onBack = {
+            viewModel.clearEmailDetail()
+            navController.popBackStack()
+        },
+        onRemoveLabel = { emailId ->
+            viewModel.removeLabelFromEmail(emailId, currentLabel.id)
+        },
+        onShowMoveDialog = { viewModel.showDetailMoveDialog() },
+        onDismissMoveDialog = { viewModel.dismissDetailMoveDialog() },
+        onMoveToLabel = { emailId, label ->
+            viewModel.moveEmailToLabel(emailId, currentLabel.id, label)
+        }
+    )
+}
+```
+
+### Step 4: Add Import for FolderSelectionDialog
+
+In `EmailDetailScreen.kt`, add import:
+```kotlin
+import com.mygmail.app.ui.FolderSelectionDialog
+```
+
+---
+
+## Verification
+
+1. Run `./gradlew installDebug`
+2. Open an email from a label/folder
+3. Tap the "Remove from folder" button (LabelOff icon) in the top bar
+   - Verify the label is removed from the email's label chips
+   - Verify you remain on the email detail screen
+4. Tap the "Move to folder" button (DriveFileMove icon)
+   - Verify the folder selection dialog appears
+   - Select a different folder
+   - Verify the labels update (old removed, new added)
+   - Verify you remain on the email detail screen
+5. Navigate back to the list and confirm the email is no longer in the original folder
 
 ---
 ---

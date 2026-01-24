@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.filled.LabelOff
+import androidx.compose.material.icons.filled.DriveFileMove
 
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -29,7 +31,14 @@ import androidx.webkit.WebViewFeature
 fun EmailDetailScreen(
     emailDetailState: EmailDetailState,
     labelsState: LabelsState,
+    currentLabelId: String,
+    showMoveDialog: Boolean,
+    recentMoveLabelIds: List<String>,
     onBack: () -> Unit,
+    onRemoveLabel: (emailId: String) -> Unit,
+    onShowMoveDialog: () -> Unit,
+    onDismissMoveDialog: () -> Unit,
+    onMoveToLabel: (emailId: String, GmailLabel) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -43,6 +52,21 @@ fun EmailDetailScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, "Back")
+                    }
+                },
+                actions = {
+                    // Remove Label button
+                    IconButton(onClick = {
+                        (emailDetailState as? EmailDetailState.Success)?.emailDetail?.id?.let { emailId ->
+                            onRemoveLabel(emailId)
+                        }
+                    }) {
+                        Icon(Icons.Default.LabelOff, contentDescription = "Remove from folder")
+                    }
+
+                    // Move to Folder button
+                    IconButton(onClick = onShowMoveDialog) {
+                        Icon(Icons.Default.DriveFileMove, contentDescription = "Move to folder")
                     }
                 }
             )
@@ -101,6 +125,8 @@ fun EmailDetailScreen(
                                     setSupportZoom(true)
                                     builtInZoomControls = true
                                     displayZoomControls = false
+                                    loadWithOverviewMode = true
+                                    useWideViewPort = true
                                 }
 
                                 // Apply dark mode settings
@@ -148,6 +174,19 @@ fun EmailDetailScreen(
             is EmailDetailState.Idle -> {
                 // Should not happen
             }
+        }
+    }
+
+    if (showMoveDialog && labelsState is LabelsState.Success) {
+        val emailId = (emailDetailState as? EmailDetailState.Success)?.emailDetail?.id
+        if (emailId != null) {
+            FolderSelectionDialog(
+                labels = labelsState.labels,
+                recentLabelIds = recentMoveLabelIds,
+                currentLabelId = currentLabelId,
+                onLabelSelected = { label -> onMoveToLabel(emailId, label) },
+                onDismiss = onDismissMoveDialog
+            )
         }
     }
 }

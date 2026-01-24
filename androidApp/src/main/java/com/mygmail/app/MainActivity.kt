@@ -149,13 +149,27 @@ fun MyGmailApp(
                 composable("detail/{emailId}") { backStackEntry ->
                     val emailDetailState by viewModel.emailDetailState.collectAsState()
                     val labelsState by viewModel.labelsState.collectAsState()
+                    val currentLabel by viewModel.currentLabel.collectAsState()
+                    val showDetailMoveDialog by viewModel.showDetailMoveDialog.collectAsState()
+                    val recentMoveLabelIds by viewModel.recentMoveLabelIds.collectAsState()
 
                     EmailDetailScreen(
                         emailDetailState = emailDetailState,
                         labelsState = labelsState,
+                        currentLabelId = currentLabel.id,
+                        showMoveDialog = showDetailMoveDialog,
+                        recentMoveLabelIds = recentMoveLabelIds,
                         onBack = {
                             viewModel.clearEmailDetail()
                             navController.popBackStack()
+                        },
+                        onRemoveLabel = { emailId ->
+                            viewModel.removeLabelFromEmail(emailId, currentLabel.id)
+                        },
+                        onShowMoveDialog = { viewModel.showDetailMoveDialog() },
+                        onDismissMoveDialog = { viewModel.dismissDetailMoveDialog() },
+                        onMoveToLabel = { emailId, label ->
+                            viewModel.moveEmailToLabel(emailId, currentLabel.id, label)
                         }
                     )
                 }

@@ -83,6 +83,61 @@ class EmailViewModel(
     private val _recentMoveLabelIds = MutableStateFlow<List<String>>(emptyList())
     val recentMoveLabelIds: StateFlow<List<String>> = _recentMoveLabelIds.asStateFlow()
 
+    // State for showing move dialog in detail view
+    private val _showDetailMoveDialog = MutableStateFlow(false)
+    val showDetailMoveDialog: StateFlow<Boolean> = _showDetailMoveDialog.asStateFlow()
+
+    // Show/dismiss the move dialog for detail view
+    fun showDetailMoveDialog() {
+        _showDetailMoveDialog.value = true
+    }
+
+    fun dismissDetailMoveDialog() {
+        _showDetailMoveDialog.value = false
+    }
+
+    // Remove current label from single email (stays in detail view)
+    fun removeLabelFromEmail(emailId: String, labelId: String) {
+        viewModelScope.launch {
+            val result = gmailRepository.removeLabelFromEmails(listOf(emailId), labelId)
+            result.fold(
+                onSuccess = {
+                    // Reload email detail to update labels
+                    loadEmailDetail(emailId)
+                },
+                onFailure = { /* optionally handle error */ }
+            )
+        }
+    }
+
+    // Move single email to another label (stays in detail view)
+    fun moveEmailToLabel(emailId: String, currentLabelId: String, targetLabel: GmailLabel) {
+        viewModelScope.launch {
+            if (targetLabel.id == currentLabelId) {
+                dismissDetailMoveDialog()
+                return@launch
+            }
+
+            val result = gmailRepository.moveEmailsToLabel(
+                emailIds = listOf(emailId),
+                targetLabelId = targetLabel.id,
+                currentLabelId = currentLabelId
+            )
+
+            result.fold(
+                onSuccess = {
+                    recentLabelsManager.addRecentMoveLabel(targetLabel.id)
+                    // Reload email detail to update labels
+                    loadEmailDetail(emailId)
+                    dismissDetailMoveDialog()
+                },
+                onFailure = {
+                    dismissDetailMoveDialog()
+                }
+            )
+        }
+    }
+
     private val _selectedEmailIds = MutableStateFlow<Set<String>>(emptySet())
     val selectedEmailIds: StateFlow<Set<String>> = _selectedEmailIds.asStateFlow()
 
