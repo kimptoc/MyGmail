@@ -96,21 +96,22 @@ class EmailViewModel(
         _showDetailMoveDialog.value = false
     }
 
-    // Remove current label from single email (stays in detail view)
+    // Remove current label from single email (returns to list)
     fun removeLabelFromEmail(emailId: String, labelId: String) {
         viewModelScope.launch {
             val result = gmailRepository.removeLabelFromEmails(listOf(emailId), labelId)
             result.fold(
                 onSuccess = {
-                    // Reload email detail to update labels
-                    loadEmailDetail(emailId)
+                    // Clear detail and reload list
+                    clearEmailDetail()
+                    loadEmails()
                 },
                 onFailure = { /* optionally handle error */ }
             )
         }
     }
 
-    // Move single email to another label (stays in detail view)
+    // Move single email to another label (returns to list)
     fun moveEmailToLabel(emailId: String, currentLabelId: String, targetLabel: GmailLabel) {
         viewModelScope.launch {
             if (targetLabel.id == currentLabelId) {
@@ -127,8 +128,9 @@ class EmailViewModel(
             result.fold(
                 onSuccess = {
                     recentLabelsManager.addRecentMoveLabel(targetLabel.id)
-                    // Reload email detail to update labels
-                    loadEmailDetail(emailId)
+                    // Clear detail and reload list
+                    clearEmailDetail()
+                    loadEmails()
                     dismissDetailMoveDialog()
                 },
                 onFailure = {

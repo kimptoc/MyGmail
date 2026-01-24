@@ -74,7 +74,7 @@ import com.mygmail.app.BuildConfig
 ## Status: COMPLETED ✅
 
 ## Overview
-Add "Remove Label" and "Move to Other Label" actions to the email detail screen. When either action is performed, the view stays on the same email but the labels update to reflect the change.
+Add "Remove Label" and "Move to Other Label" actions to the email detail screen. When either action is performed, return to the list view and trigger a reload there (instead of staying on the email detail).
 
 ---
 
@@ -106,21 +106,22 @@ fun dismissDetailMoveDialog() {
     _showDetailMoveDialog.value = false
 }
 
-// Remove current label from single email (stays in detail view)
+// Remove current label from single email (returns to list)
 fun removeLabelFromEmail(emailId: String, labelId: String) {
     viewModelScope.launch {
         val result = gmailRepository.removeLabelFromEmails(listOf(emailId), labelId)
         result.fold(
             onSuccess = {
-                // Reload email detail to update labels
-                loadEmailDetail(emailId)
+                // Clear detail and reload list
+                clearEmailDetail()
+                loadEmails()
             },
             onFailure = { /* optionally handle error */ }
         )
     }
 }
 
-// Move single email to another label (stays in detail view)
+// Move single email to another label (returns to list)
 fun moveEmailToLabel(emailId: String, currentLabelId: String, targetLabel: GmailLabel) {
     viewModelScope.launch {
         if (targetLabel.id == currentLabelId) {
@@ -137,8 +138,9 @@ fun moveEmailToLabel(emailId: String, currentLabelId: String, targetLabel: Gmail
         result.fold(
             onSuccess = {
                 recentLabelsManager.addRecentMoveLabel(targetLabel.id)
-                // Reload email detail to update labels
-                loadEmailDetail(emailId)
+                // Clear detail and reload list
+                clearEmailDetail()
+                loadEmails()
                 dismissDetailMoveDialog()
             },
             onFailure = {
@@ -205,9 +207,9 @@ fun EmailDetailScreen(
 }
 ```
 
-### Step 3: Wire Up in MainActivity
+### Step 3: Wire Up in MainActivity with Navigation
 
-In `MainActivity.kt`, update the EmailDetailScreen call in the NavHost:
+In `MainActivity.kt`, update the callbacks to navigate back after the action completes:
 
 ```kotlin
 composable("detail/{emailId}") { backStackEntry ->
@@ -229,11 +231,13 @@ composable("detail/{emailId}") { backStackEntry ->
         },
         onRemoveLabel = { emailId ->
             viewModel.removeLabelFromEmail(emailId, currentLabel.id)
+            navController.popBackStack()  // Navigate back to list
         },
         onShowMoveDialog = { viewModel.showDetailMoveDialog() },
         onDismissMoveDialog = { viewModel.dismissDetailMoveDialog() },
         onMoveToLabel = { emailId, label ->
             viewModel.moveEmailToLabel(emailId, currentLabel.id, label)
+            navController.popBackStack()  // Navigate back to list
         }
     )
 }
@@ -253,14 +257,15 @@ import com.mygmail.app.ui.FolderSelectionDialog
 1. Run `./gradlew installDebug`
 2. Open an email from a label/folder
 3. Tap the "Remove from folder" button (LabelOff icon) in the top bar
-   - Verify the label is removed from the email's label chips
-   - Verify you remain on the email detail screen
-4. Tap the "Move to folder" button (DriveFileMove icon)
+   - Verify you return to the list view
+   - Verify the list reloads
+   - Verify the email is no longer in the list (label was removed)
+4. Open another email, tap the "Move to folder" button (DriveFileMove icon)
    - Verify the folder selection dialog appears
    - Select a different folder
-   - Verify the labels update (old removed, new added)
-   - Verify you remain on the email detail screen
-5. Navigate back to the list and confirm the email is no longer in the original folder
+   - Verify you return to the list view
+   - Verify the list reloads
+   - Verify the email is no longer in the current folder's list
 
 ---
 ---
@@ -817,7 +822,7 @@ object IosDependencies {
     fun getGmailRepository(): IosGmailRepository {
         if (gmailRepository == null) {
             gmailRepository = IosGmailRepository(
-                accessTokenProvider = {
+                accessTokenProvider = { 
                     authRepository?.getAccessToken()
                 }
             )

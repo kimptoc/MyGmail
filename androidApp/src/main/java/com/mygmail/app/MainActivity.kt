@@ -165,11 +165,13 @@ fun MyGmailApp(
                         },
                         onRemoveLabel = { emailId ->
                             viewModel.removeLabelFromEmail(emailId, currentLabel.id)
+                            navController.popBackStack()
                         },
                         onShowMoveDialog = { viewModel.showDetailMoveDialog() },
                         onDismissMoveDialog = { viewModel.dismissDetailMoveDialog() },
                         onMoveToLabel = { emailId, label ->
                             viewModel.moveEmailToLabel(emailId, currentLabel.id, label)
+                            navController.popBackStack()
                         }
                     )
                 }
